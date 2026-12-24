@@ -1,6 +1,7 @@
 import tkinter as tk
 import getpass
 import os
+import sys
 from datetime import datetime
 
 try:
@@ -13,14 +14,45 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 HISTORY_FILE = os.path.join(BASE_DIR, "istoriya_telefon.txt")
 LOG_FILE = os.path.join(BASE_DIR, "zhurnal_telefon.log")
 
-VERSION = "v0.2.3_dev"
+VERSION = "v0.2.4_dev"
+NAME = "Фармдистрибьютор «Серия»"
+DESCRIPTION = "Фармдистрибьютору нужна отгрузка серии: препарат, сколько упаковок и нужен ли холод"
+
+def resource_path(name):
+    candidates = []
+    if getattr(sys, "frozen", False):
+        candidates.append(os.path.join(getattr(sys, "_MEIPASS", ""), name))
+        candidates.append(os.path.join(os.path.dirname(sys.executable), name))
+    candidates.append(os.path.join(BASE_DIR, name))
+    for p in candidates:
+        if os.path.exists(p):
+            return p
+    return None
 
 root = tk.Tk()
-root.title("Фармдистрибьютор «Серия»")
-root.geometry("380x650")
+root.title(NAME)
+root.geometry("397x740")
 
-tk.Label(root, text="Фармдистрибьютор «Серия»", font=("Arial", 12, "bold")).pack(pady=(8, 0))
-tk.Label(root, text=f"Версия: {VERSION}", font=("Arial", 9), fg="gray").pack()
+icon_png = resource_path("icon.png")
+_icon_img = None
+if icon_png:
+    try:
+        _icon_img = tk.PhotoImage(file=icon_png)
+        root.iconphoto(True, _icon_img)
+    except Exception:
+        _icon_img = None
+
+header = tk.Frame(root)
+header.pack(pady=(8, 0), padx=8, fill="x")
+if _icon_img:
+    il = tk.Label(header, image=_icon_img)
+    il.image = _icon_img
+    il.pack(side="left", padx=(0, 8))
+tf = tk.Frame(header)
+tf.pack(side="left", fill="x", expand=True)
+tk.Label(tf, text=NAME, font=("Arial", 11, "bold")).pack(anchor="w")
+tk.Label(tf, text=DESCRIPTION, font=("Arial", 8), wraplength=270, justify="left").pack(anchor="w")
+tk.Label(tf, text=f"Версия: {VERSION}", font=("Arial", 8), fg="gray").pack(anchor="w")
 
 tk.Label(root, text="Препарат").pack(pady=(8, 0))
 entry_product = tk.Entry(root)
@@ -146,9 +178,25 @@ def open_receive_window():
     entry_payload = tk.Entry(manual_frame, width=50)
     entry_payload.pack()
 
+    def finish_receive():
+        if state["done"]:
+            return
+        state["done"] = True
+        for i in range(1, state["total"] + 1):
+            text = state["chunks"].get(i, "")
+            if text.startswith("[INFO]") or text.startswith("[ERROR]"):
+                with open(LOG_FILE, "a", encoding="utf-8") as f:
+                    f.write(text + "\n")
+            else:
+                with open(HISTORY_FILE, "a", encoding="utf-8") as f:
+                    f.write(text + "\n")
+        refresh_history()
+        status_label.config(text="Приём закончен")
+        receive_status_label.config(text="Приём закончен")
+
     def update_status():
         if state["done"]:
-            status_label.config(text="Приём завершён")
+            status_label.config(text="Приём закончен")
             return
         if state["total"] is None:
             status_label.config(text="Ждём начало")
@@ -164,21 +212,6 @@ def open_receive_window():
             status_label.config(text="Ждём конец")
         else:
             finish_receive()
-
-    def finish_receive():
-        if state["done"]:
-            return
-        state["done"] = True
-        for i in range(1, state["total"] + 1):
-            text = state["chunks"].get(i, "")
-            if text.startswith("[INFO]") or text.startswith("[ERROR]"):
-                with open(LOG_FILE, "a", encoding="utf-8") as f:
-                    f.write(text + "\n")
-            else:
-                with open(HISTORY_FILE, "a", encoding="utf-8") as f:
-                    f.write(text + "\n")
-        refresh_history()
-        update_status()
 
     def process_payload(data):
         if not data:
@@ -265,6 +298,9 @@ tk.Button(btn_frame, text="Принять с компьютера", command=open
 
 result_label = tk.Label(root, text="", font=("Arial", 11, "bold"))
 result_label.pack(pady=6)
+
+receive_status_label = tk.Label(root, text="", font=("Arial", 10, "bold"))
+receive_status_label.pack(pady=4)
 
 tk.Label(root, text="История").pack()
 history_text = tk.Text(root, height=12, width=40)
