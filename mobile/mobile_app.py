@@ -3,15 +3,21 @@ import getpass
 import os
 from datetime import datetime
 
+try:
+    import cv2
+    CV2_AVAILABLE = True
+except ImportError:
+    CV2_AVAILABLE = False
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 HISTORY_FILE = os.path.join(BASE_DIR, "istoriya_telefon.txt")
 LOG_FILE = os.path.join(BASE_DIR, "zhurnal_telefon.log")
 
-VERSION = "v0.2.1_dev"
+VERSION = "v0.2.3_dev"
 
 root = tk.Tk()
 root.title("Фармдистрибьютор «Серия»")
-root.geometry("360x600")
+root.geometry("380x650")
 
 tk.Label(root, text="Фармдистрибьютор «Серия»", font=("Arial", 12, "bold")).pack(pady=(8, 0))
 tk.Label(root, text=f"Версия: {VERSION}", font=("Arial", 9), fg="gray").pack()
@@ -72,7 +78,6 @@ def calculate():
     qty_str = entry_qty.get().strip()
     cold = entry_cold.get().strip()
     employee = entry_employee.get().strip()
-
     time_str = datetime.now().strftime("%H:%M")
 
     valid = True
@@ -113,10 +118,150 @@ def clear_history():
     employee = entry_employee.get().strip()
     write_log("INFO", time_str, employee, "Очистка истории")
 
+def open_receive_window():
+    win = tk.Toplevel(root)
+    win.title("Приём с компьютера")
+    win.geometry("420x520")
+
+    state = {
+        "start": False,
+        "total": None,
+        "chunks": {},
+        "end": False,
+        "done": False,
+        "cap": None,
+        "after_id": None,
+        "last_data": None,
+    }
+
+    status_label = tk.Label(win, text="Ждём начало", font=("Arial", 12, "bold"))
+    status_label.pack(pady=10)
+
+    video_label = tk.Label(win)
+    video_label.pack()
+
+    manual_frame = tk.Frame(win)
+    manual_frame.pack(pady=10)
+    tk.Label(manual_frame, text="Ручной ввод payload:").pack()
+    entry_payload = tk.Entry(manual_frame, width=50)
+    entry_payload.pack()
+
+    def update_status():
+        if state["done"]:
+            status_label.config(text="Приём завершён")
+            return
+        if state["total"] is None:
+            status_label.config(text="Ждём начало")
+            return
+        missing = None
+        for i in range(1, state["total"] + 1):
+            if i not in state["chunks"]:
+                missing = i
+                break
+        if missing is not None:
+            status_label.config(text=f"Ждём кусок {missing}")
+        elif not state["end"]:
+            status_label.config(text="Ждём конец")
+        else:
+            finish_receive()
+
+    def finish_receive():
+        if state["done"]:
+            return
+        state["done"] = True
+        for i in range(1, state["total"] + 1):
+            text = state["chunks"].get(i, "")
+            if text.startswith("[INFO]") or text.startswith("[ERROR]"):
+                with open(LOG_FILE, "a", encoding="utf-8") as f:
+                    f.write(text + "\n")
+            else:
+                with open(HISTORY_FILE, "a", encoding="utf-8") as f:
+                    f.write(text + "\n")
+        refresh_history()
+        update_status()
+
+    def process_payload(data):
+        if not data:
+            return
+        data = data.strip()
+        if data.startswith("START|"):
+            try:
+                state["total"] = int(data.split("|", 1)[1])
+                state["start"] = True
+            except Exception:
+                pass
+        elif data.startswith("CHUNK|"):
+            parts = data.split("|", 3)
+            if len(parts) == 4:
+                try:
+                    idx = int(parts[1])
+                    state["chunks"][idx] = parts[3]
+                except Exception:
+                    pass
+        elif data == "END":
+            state["end"] = True
+        update_status()
+
+    def process_manual():
+        process_payload(entry_payload.get())
+        entry_payload.delete(0, "end")
+
+    tk.Button(manual_frame, text="Обработать", command=process_manual).pack(pady=5)
+
+    def scan_frame():
+        if not CV2_AVAILABLE:
+            return
+        if state["cap"] is None:
+            return
+        ok, frame = state["cap"].read()
+        if ok:
+            detector = cv2.QRCodeDetector()
+            data, _, _ = detector.detectAndDecode(frame)
+            if data:
+                if data != state["last_data"]:
+                    state["last_data"] = data
+                    process_payload(data)
+            try:
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                from PIL import Image, ImageTk
+                img = Image.fromarray(rgb)
+                img = img.resize((320, 240))
+                photo = ImageTk.PhotoImage(img)
+                video_label.config(image=photo)
+                video_label.image = photo
+            except Exception:
+                pass
+        state["after_id"] = win.after(100, scan_frame)
+
+    def start_camera():
+        if not CV2_AVAILABLE:
+            status_label.config(text="OpenCV не установлен. Используйте ручной ввод.")
+            return
+        cap = cv2.VideoCapture(0)
+        if not cap.isOpened():
+            status_label.config(text="Камера не найдена. Используйте ручной ввод.")
+            return
+        state["cap"] = cap
+        scan_frame()
+
+    def stop_all():
+        if state["after_id"] is not None:
+            win.after_cancel(state["after_id"])
+        if state["cap"] is not None:
+            state["cap"].release()
+        win.destroy()
+
+    tk.Button(win, text="Включить камеру", command=start_camera).pack(pady=5)
+    tk.Button(win, text="Закрыть", command=stop_all).pack(pady=5)
+
+    win.protocol("WM_DELETE_WINDOW", stop_all)
+    update_status()
+
 btn_frame = tk.Frame(root)
 btn_frame.pack(pady=10)
 tk.Button(btn_frame, text="Рассчитать", command=calculate).pack(side="left", padx=5)
 tk.Button(btn_frame, text="Очистить", command=clear_history).pack(side="left", padx=5)
+tk.Button(btn_frame, text="Принять с компьютера", command=open_receive_window).pack(side="left", padx=5)
 
 result_label = tk.Label(root, text="", font=("Arial", 11, "bold"))
 result_label.pack(pady=6)
