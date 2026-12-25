@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Фармдистрибьютор «Серия»</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 360px; margin: 20px auto; padding: 10px; }
+  h1 { font-size: 16px; text-align: center; }
+  .ver { text-align: center; font-size: 12px; color: gray; margin-bottom: 10px; }
+  label { display: block; margin-top: 8px; font-size: 13px; }
+  input { width: 100%; padding: 6px; box-sizing: border-box; }
+  .btns { display: flex; gap: 8px; margin-top: 12px; }
+  button { flex: 1; padding: 8px; }
+  #result { font-weight: bold; margin-top: 12px; text-align: center; }
+  #history { border-top: 1px solid #ccc; margin-top: 12px; padding-top: 8px; font-size: 13px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+  <h1>Фармдистрибьютор «Серия»</h1>
+  <div class="ver">Версия: v0.2.0_dev</div>
+
+  <label>Препарат</label>
+  <input id="product">
+
+  <label>Упаковки</label>
+  <input id="qty">
+
+  <label>Холод</label>
+  <input id="cold">
+
+  <label>Сотрудник</label>
+  <input id="employee">
+
+  <div class="btns">
+    <button onclick="calculate()">Рассчитать</button>
+    <button onclick="clearHistory()">Очистить</button>
+  </div>
+
+  <div id="result"></div>
+
+  <div id="history">История пуста</div>
+
+<script>
+let history = [];
+
+function nowTime() {
+  const d = new Date();
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+function makeHistoryLine(time, employee, product, qty, cold, phrase) {
+  const parts = [time, employee, product, qty, cold].filter(p => p !== '');
+  return parts.join(', ') + ' — ' + phrase;
+}
+
+function calculate() {
+  const product = document.getElementById('product').value.trim();
+  const qtyStr = document.getElementById('qty').value.trim();
+  const cold = document.getElementById('cold').value.trim();
+  const employee = document.getElementById('employee').value.trim();
+  const resultEl = document.getElementById('result');
+
+  let valid = true;
+  if (!product) valid = false;
+  let qty = 0;
+  if (!/^\d+$/.test(qtyStr) || parseInt(qtyStr) <= 0) valid = false;
+  else qty = parseInt(qtyStr);
+  if (cold.toLowerCase() !== 'да' && cold.toLowerCase() !== 'нет') valid = false;
+
+  if (!valid) {
+    resultEl.textContent = 'Ввод не принят';
+    return;
+  }
+
+  const total = qty * 140 + (cold.toLowerCase() === 'да' ? 800 : 0);
+  const phrase = 'Отгрузка серии: ' + total;
+  resultEl.textContent = phrase;
+
+  const line = makeHistoryLine(nowTime(), employee, product, qtyStr, cold, phrase);
+  history.push(line);
+  renderHistory();
+}
+
+function clearHistory() {
+  history = [];
+  document.getElementById('result').textContent = '';
+  renderHistory();
+}
+
+function renderHistory() {
+  const el = document.getElementById('history');
+  el.textContent = history.length ? history.join('\n') : 'История пуста';
+}
+</script>
+</body>
+</html>

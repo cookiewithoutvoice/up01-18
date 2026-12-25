@@ -37,13 +37,11 @@ def addCold(total):
     return total + RATES["Холод"]
 
 def _history_line(time_str, employee, product, qty, cold, phrase):
-    """Собирает строку истории, пропуская пустые части — без лишних запятых."""
     parts = [time_str, employee, product, qty, cold]
     parts = [p for p in parts if p != ""]
     return ", ".join(parts) + f" — {phrase}"
 
 def _log_line(level, time_str, employee, phrase):
-    """Собирает строку журнала, пропуская пустые части."""
     parts = [time_str, employee, phrase]
     parts = [p for p in parts if p != ""]
     return f"[{level}] " + ", ".join(parts)
@@ -89,3 +87,19 @@ def clear_history():
     with open(HISTORY_FILE, "w", encoding="utf-8"):
         pass
     logger.info("[INFO] Очистка истории")
+
+def get_records():
+    records = []
+    if os.path.exists(HISTORY_FILE):
+        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+            for ln in f:
+                ln = ln.rstrip("\n")
+                if ln.strip():
+                    records.append(ln)
+    if os.path.exists(LOG_FILE):
+        with open(LOG_FILE, "r", encoding="utf-8") as f:
+            for ln in f:
+                ln = ln.rstrip("\n")
+                if ln.strip():
+                    records.append(ln)
+    return records
