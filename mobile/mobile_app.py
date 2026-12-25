@@ -14,7 +14,14 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 HISTORY_FILE = os.path.join(BASE_DIR, "istoriya_telefon.txt")
 LOG_FILE = os.path.join(BASE_DIR, "zhurnal_telefon.log")
 
-VERSION = "v0.2.4_dev"
+def read_version():
+    p = os.path.join(BASE_DIR, "VERSION")
+    if os.path.exists(p):
+        with open(p, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    return "v0.2.4_dev"
+
+VERSION = read_version()
 NAME = "Фармдистрибьютор «Серия»"
 DESCRIPTION = "Фармдистрибьютору нужна отгрузка серии: препарат, сколько упаковок и нужен ли холод"
 
